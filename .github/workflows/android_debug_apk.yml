@@ -1,0 +1,64 @@
+name: Android debug APK
+
+on:
+  push:
+    paths:
+      - '.github/workflows/android_debug_apk.yml'
+      - 'android/**'
+      - 'crengine/**'
+      - 'thirdparty-deploy.sh'
+      - 'thirdparty_repo/**'
+      - 'thirdparty_unman/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;26.1.10909125' 'cmake;3.22.1'
+
+      - name: Deploy native dependencies
+        run: bash ./thirdparty-deploy.sh
+
+      - name: Build debug APKs and run Android unit test tasks
+        working-directory: android
+        run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:testDebugUnitTest :genrescollection:testDebugUnitTest
+
+      - name: Verify universal APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-universal-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" > apk-badging.txt
+          cat apk-badging.txt
+          grep -q "^package: name='org.coolreader' " apk-badging.txt
+          grep -qx "targetSdkVersion:'35'" apk-badging.txt
+          unzip -Z1 "$apk" > apk-entries.txt
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            grep -Fx "lib/$abi/libcr3engine-3-2-X.so" apk-entries.txt
+          done
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee apk-signature.txt
+          sha256sum "$apk" | tee apk-sha256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cool-reader-debug
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/apk/debug/app-universal-debug.apk
+            android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+            apk-badging.txt
+            apk-signature.txt
+            apk-sha256.txt
