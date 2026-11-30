@@ -108,9 +108,14 @@ matching signatures to update an existing installation with the same package
 identity. Export your settings and bookmarks before removing an existing copy,
 since uninstalling deletes its private application data.
 
-This baseline is for installation and startup testing. Shared ebook folder
-access, notification and text to speech compatibility, and HTTPS certificate
-validation remain known application issues.
+On Android, use **Open book** on the home screen to select a file, or
+**Add books folder** to browse a folder and its subfolders inside Cool Reader.
+Use **Open book** for files in Downloads when Android will only grant access to
+individual files there. Cool Reader keeps a private copy of each opened book so
+it can reopen the book from Recent books.
+
+Notification and text to speech compatibility and HTTPS certificate validation
+remain known application issues.
 
 QtCreator Build Instructions (Windows)
 --------------------------------------
