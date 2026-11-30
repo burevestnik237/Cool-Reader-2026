@@ -449,6 +449,10 @@ public class FileInfo implements Parcelable {
 	{
 		return pathname!=null && pathname.startsWith("@");
 	}
+
+	public boolean isStorageDocument() {
+		return pathname != null && pathname.startsWith(DocumentLibrary.PATH_PREFIX);
+	}
 	
 	public boolean isOnlineCatalogPluginDir()
 	{

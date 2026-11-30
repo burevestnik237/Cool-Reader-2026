@@ -56,10 +56,12 @@ import org.coolreader.plugins.OnlineStoreWrapper;
 import org.koekak.android.ebookdownloader.SonyBookSelector;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 
 public class FileBrowser extends LinearLayout implements FileInfoChangeListener {
 
@@ -113,6 +115,17 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 		public void createContextMenu(ContextMenu menu) {
 			log.d("createContextMenu()");
 			menu.clear();
+			if (selectedItem != null && selectedItem.isStorageDocument()) {
+				FileInfo item = selectedItem;
+				menu.add(item.isDirectory ? R.string.mi_folder_open : R.string.mi_book_open).setOnMenuItemClickListener(action -> {
+					if (item.isDirectory)
+						showDirectory(item, null);
+					else
+						mActivity.loadDocument(item, false);
+					return true;
+				});
+				return;
+			}
 		    MenuInflater inflater = mActivity.getMenuInflater();
 		    if ( isRecentDir() ) {
 			    inflater.inflate(R.menu.cr3_file_browser_recent_context_menu, menu);
@@ -821,6 +834,10 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 	{
 		BackgroundThread.ensureGUI();
 		if (fileOrDir != null) {
+			if (fileOrDir.isDirectory && fileOrDir.isStorageDocument()) {
+				showDocumentFolder(fileOrDir, itemToSelect);
+				return;
+			}
 			if (fileOrDir.isRootDir()) {
 				mActivity.showRootWindow();
 				return;
@@ -964,6 +981,38 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 			}
 		} else
 			showDirectoryInternal(null, file);
+	}
+
+	private void showDocumentFolder(FileInfo folder, FileInfo itemToSelect) {
+		stopCurrentScan();
+		Scanner.ScanControl request = new Scanner.ScanControl();
+		mScanControl = request;
+		showDirectoryInternal(folder, itemToSelect);
+		mActivity.setBrowserProgressStatus(true);
+		BackgroundThread.instance().postBackground(() -> {
+			try {
+				List<FileInfo> items = mActivity.getDocumentLibrary().listFolder(folder);
+				BackgroundThread.instance().postGUI(() -> {
+					if (request.isStopped())
+						return;
+					folder.replaceItems(items);
+					folder.isListed = true;
+					folder.sort(mSortOrder);
+					showDirectoryInternal(folder, itemToSelect);
+					mActivity.setBrowserProgressStatus(false);
+				});
+			} catch (IOException | RuntimeException e) {
+				log.e("Could not list the selected folder", e);
+				BackgroundThread.instance().postGUI(() -> {
+					if (request.isStopped())
+						return;
+					folder.clear();
+					showDirectoryInternal(folder, null);
+					mActivity.setBrowserProgressStatus(false);
+					mActivity.showToast(R.string.book_folder_unavailable);
+				});
+			}
+		});
 	}
 	
 	public void scanCurrentDirectoryRecursive() {
@@ -1170,6 +1219,9 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 							bookCount = (Integer)item.tag;
 						setText(field1, "books: " + String.valueOf(bookCount));
 						setText(field2, "folders: 0");
+					} else if (item.isStorageDocument() && !item.isListed) {
+						setText(field1, "");
+						setText(field2, "");
 					} else  if (item.isOPDSDir()) {
 						setText(field1, item.title);
 						setText(field2, "");
@@ -1186,7 +1238,7 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 						if ( isSimple ) {
 							image.setImageResource(item.format.getIconResourceId());
 						} else {
-							if (coverPagesEnabled) {
+							if (coverPagesEnabled && !item.isStorageDocument()) {
 								image.setImageDrawable(mCoverpageManager.getCoverpageDrawableFor(mActivity.getDB(), item));
 								image.setMinimumHeight(coverPageHeight);
 								image.setMinimumWidth(coverPageWidth);

@@ -351,9 +351,30 @@ public class CRRootView extends ViewGroup implements CoverpageReadyListener {
 		mOnlineCatalogsScroll.invalidate();
 	}
 
+	private void addBookStorageAction(LayoutInflater inflater, int title, int icon, Runnable action) {
+		View view = inflater.inflate(R.layout.root_item_dir, null);
+		ImageView image = view.findViewById(R.id.item_icon);
+		TextView label = view.findViewById(R.id.item_name);
+		image.setImageResource(icon);
+		label.setText(title);
+		label.setMaxWidth(coverWidth * 25 / 10);
+		view.setOnClickListener(v -> action.run());
+		mFilesystemScroll.addView(view);
+	}
+
 	private void updateFilesystems(List<FileInfo> dirs) {
 		LayoutInflater inflater = LayoutInflater.from(mActivity);
 		mFilesystemScroll.removeAllViews();
+		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT)
+			addBookStorageAction(inflater, R.string.mi_book_open, R.drawable.folder_bookmark, mActivity::pickBook);
+		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+			addBookStorageAction(inflater, R.string.add_book_folder, R.drawable.folder_blue, mActivity::pickBookFolder);
+			List<FileInfo> folders = mActivity.getDocumentLibrary().getFolders();
+			for (FileInfo folder : folders)
+				folder.parent = Services.getScanner().getRoot();
+			folders.addAll(dirs);
+			dirs = folders;
+		}
         int idx = 0;
         for (final FileInfo item : dirs) {
             if (item == null)
@@ -369,16 +390,18 @@ public class CRRootView extends ViewGroup implements CoverpageReadyListener {
                 icon.setImageResource(Utils.resolveResourceIdByAttr(mActivity, R.attr.folder_big_drawable, R.drawable.folder_blue));
             if (item.title != null)
             	label.setText(item.title); //  filename
-            else if (item.getType() == FileInfo.TYPE_FS_ROOT || item.getType() == FileInfo.TYPE_DOWNLOAD_DIR)
+			else if (item.isStorageDocument() || item.getType() == FileInfo.TYPE_FS_ROOT || item.getType() == FileInfo.TYPE_DOWNLOAD_DIR)
             	label.setText(item.filename); //  filename
             else
             	label.setText(item.pathname); //  filename
             label.setMaxWidth(coverWidth * 25 / 10);
             view.setOnClickListener(v -> mActivity.showDirectory(item));
-            view.setOnLongClickListener(view1 -> {
-				registerFoldersContextMenu(item);
-				return false;
-			});
+			if (!item.isStorageDocument()) {
+				view.setOnLongClickListener(view1 -> {
+					registerFoldersContextMenu(item);
+					return false;
+				});
+			}
             mFilesystemScroll.addView(view);
             ++idx;
         }
