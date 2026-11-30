@@ -1,0 +1,111 @@
+name: Android debug APK
+
+on:
+  push:
+    paths:
+      - '.github/workflows/android_debug_apk.yml'
+      - 'android/**'
+      - 'crengine/**'
+      - 'thirdparty-deploy.sh'
+      - 'thirdparty_repo/**'
+      - 'thirdparty_unman/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          sdk_root="$RUNNER_TEMP/android-sdk"
+          tools_zip="$RUNNER_TEMP/android-command-line-tools.zip"
+          curl --fail --location --retry 3 --output "$tools_zip" \
+            https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $tools_zip" | sha256sum --check
+          mkdir -p "$sdk_root/cmdline-tools"
+          unzip -q "$tools_zip" -d "$sdk_root/cmdline-tools"
+          mv "$sdk_root/cmdline-tools/cmdline-tools" "$sdk_root/cmdline-tools/latest"
+          manager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          (set +o pipefail; yes | "$manager" --sdk_root="$sdk_root" --licenses > /dev/null)
+          "$manager" --sdk_root="$sdk_root" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;26.1.10909125' 'cmake;3.22.1'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk_root" "$sdk_root" >> "$GITHUB_ENV"
+          printf 'cmake.dir=%s/cmake/3.22.1\n' "$sdk_root" > android/local.properties
+
+      - name: Deploy native dependencies
+        run: bash ./thirdparty-deploy.sh
+
+      - name: Build debug APKs and run Android unit test tasks
+        working-directory: android
+        run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:testDebugUnitTest :genrescollection:testDebugUnitTest
+
+      - name: Verify universal APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-universal-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" > apk-badging.txt
+          cat apk-badging.txt
+          grep -q "^package: name='org.coolreader' " apk-badging.txt
+          grep -qx "targetSdkVersion:'35'" apk-badging.txt
+          unzip -Z1 "$apk" > apk-entries.txt
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            grep -Fx "lib/$abi/libcr3engine-3-2-X.so" apk-entries.txt
+          done
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee apk-signature.txt
+          sha256sum "$apk" | tee apk-sha256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cool-reader-debug
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/apk/debug/app-universal-debug.apk
+            android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+            apk-badging.txt
+            apk-signature.txt
+            apk-sha256.txt
+
+      - name: Install and launch on Android 13
+        shell: bash
+        run: |
+          sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-33;default;x86_64'
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$sdk_tools/sdkmanager" 'platform-tools' 'emulator' "$image"
+          printf 'no\n' | "$sdk_tools/avdmanager" create avd --name coolreader33 \
+            --package "$image" --path "$ANDROID_AVD_HOME/coolreader33.avd"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -list-avds | grep -Fx coolreader33
+          sudo chmod a+rw /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          emulator_log="$RUNNER_TEMP/coolreader-emulator.log"
+          "$emulator" @coolreader33 -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader > "$emulator_log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 180 adb wait-for-device || ! timeout 180 bash -c \
+            'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'; then
+            tail -100 "$emulator_log"
+            exit 1
+          fi
+          adb shell getprop ro.build.version.sdk | tr -d '\r' | grep -x 33
+          adb install android/app/build/outputs/apk/debug/app-universal-debug.apk
+          adb shell am start -W -n org.coolreader/.CoolReader | tee launch.txt
+          grep -q '^Status: ok' launch.txt
+          sleep 5
+          adb shell pidof org.coolreader || { adb logcat -d -b crash; exit 1; }
