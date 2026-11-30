@@ -99,7 +99,6 @@ public class CoolReader extends BaseActivity {
 
 	private ReaderView mReaderView;
 	private ReaderViewLayout mReaderFrame;
-	private DocumentLibrary mDocumentLibrary;
 	private int mBookOpenRequest;
 	private FileBrowser mBrowser;
 	private View mBrowserTitleBar;
@@ -216,7 +215,6 @@ public class CoolReader extends BaseActivity {
 	 */
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
-		mDocumentLibrary = new DocumentLibrary(this);
 		startServices();
 
 		log.i("CoolReader.onCreate() entered");
@@ -1543,11 +1541,12 @@ public class CoolReader extends BaseActivity {
 	}
 
 	private void loadDocumentFromUri(Uri uri, String name, Runnable doneCallback, Runnable errorCallback) {
+		DocumentLibrary library = Services.getDocumentLibrary();
 		final int request = ++mBookOpenRequest;
 		Runnable onError = errorCallback != null ? errorCallback : () -> showToast(R.string.cant_open_file, name == null ? uri.getLastPathSegment() : name);
 		BackgroundThread.instance().postBackground(() -> {
 			try {
-				FileInfo book = mDocumentLibrary.copyForReading(uri, name);
+				FileInfo book = library.copyForReading(uri, name);
 				BackgroundThread.instance().postGUI(() -> {
 					if (request == mBookOpenRequest && !isFinishing())
 						runInReader(() -> mReaderView.loadDocument(book, doneCallback, onError));
@@ -1562,10 +1561,6 @@ public class CoolReader extends BaseActivity {
 		});
 	}
 
-	public DocumentLibrary getDocumentLibrary() {
-		return mDocumentLibrary;
-	}
-
 	public void pickBook() {
 		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
 		intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1574,7 +1569,10 @@ public class CoolReader extends BaseActivity {
 	}
 
 	public void pickBookFolder() {
-		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+		pickBookFolder(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE));
+	}
+
+	public void pickBookFolder(Intent intent) {
 		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
 		startActivityForResult(intent, REQUEST_CODE_ADD_BOOK_FOLDER);
 	}
@@ -1700,9 +1698,10 @@ public class CoolReader extends BaseActivity {
 				loadDocumentFromUri(uri, null, null);
 				return;
 			}
+			DocumentLibrary library = Services.getDocumentLibrary();
 			BackgroundThread.instance().postBackground(() -> {
 				try {
-					FileInfo folder = mDocumentLibrary.addFolder(uri);
+					FileInfo folder = library.addFolder(uri);
 					BackgroundThread.instance().postGUI(() -> {
 						if (!isFinishing()) {
 							folder.parent = Services.getScanner().getRoot();

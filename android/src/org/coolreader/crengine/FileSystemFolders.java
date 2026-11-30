@@ -21,6 +21,8 @@
 
 package org.coolreader.crengine;
 
+import android.os.Build;
+
 import org.coolreader.db.CRDBService;
 
 import java.io.File;
@@ -50,21 +52,22 @@ public class FileSystemFolders extends FileInfoChangeSource {
 
     private ArrayList<FileInfo> updateEntries(List<FileInfo> favoriteFolders){
         ArrayList<FileInfo> dirs = new ArrayList<FileInfo>();
-        Map<String, String> map = Engine.getMountedRootsMap();
-		for (String r : map.keySet()) {
-			if (r.equals("/storage/emulated/legacy")) // hack for Samsung Galaxy S
-				continue;
-			File f = new File(r);
-			String label = map.get(r);
-            FileInfo dir = new FileInfo(f);
-            dir.setType(FileInfo.TYPE_FS_ROOT);
-        	dir.setTitle(label);
-            dirs.add(dir);
+        boolean useFolderPicker = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
+		if (!useFolderPicker) {
+			for (Map.Entry<String, String> root : Engine.getMountedRootsMap().entrySet()) {
+				if (root.getKey().equals("/storage/emulated/legacy")) // hack for Samsung Galaxy S
+					continue;
+				FileInfo dir = new FileInfo(new File(root.getKey()));
+				dir.setType(FileInfo.TYPE_FS_ROOT);
+				dir.setTitle(root.getValue());
+				dirs.add(dir);
+			}
         }
         dirs.addAll(filter(favoriteFolders));
         if (Services.getScanner() != null) {
             FileInfo downloadDirectory = mScanner.getDownloadDirectory();
-            if (downloadDirectory != null) {
+            if (downloadDirectory != null && (!useFolderPicker
+                    || (mScanner.listDirectory(downloadDirectory, true, false, true) && !downloadDirectory.isEmpty()))) {
             	downloadDirectory.setType(FileInfo.TYPE_DOWNLOAD_DIR);
             	dirs.add(downloadDirectory);
             }

@@ -114,6 +114,12 @@ Use **Open book** for files in Downloads when Android will only grant access to
 individual files there. Cool Reader keeps a private copy of each opened book so
 it can reopen the book from Recent books.
 
+On Android 11 and later, storage volume shortcuts open Android's folder picker
+at the corresponding volume. For books on a removable card, select the Books
+folder on the card and grant read access. It then appears on the home screen.
+The `cool-reader-preview` artifact contains Cool Reader Preview 2. Install it
+alongside the earlier preview and select your books folder in the new app.
+
 Notification and text to speech compatibility and HTTPS certificate validation
 remain known application issues.
 

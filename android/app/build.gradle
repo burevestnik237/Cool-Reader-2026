@@ -57,8 +57,9 @@ android {
         }
         debug {
             if (project.hasProperty('coolreaderPreview')) {
-                applicationIdSuffix '.preview'
-                manifestPlaceholders.readerLabel = 'Cool Reader Preview'
+                def secondPreview = project.property('coolreaderPreview') == '2'
+                applicationIdSuffix(secondPreview ? '.preview2' : '.preview')
+                manifestPlaceholders.readerLabel = secondPreview ? 'Cool Reader Preview 2' : 'Cool Reader Preview'
             }
             minifyEnabled false
             shrinkResources false

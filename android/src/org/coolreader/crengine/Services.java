@@ -36,6 +36,7 @@ public class Services {
 	private static FileSystemFolders mFSFolders;
 	private static GenresCollection mGenresCollection;
 	private static DocumentFileCache mDocumentCache;
+	private static DocumentLibrary mDocumentLibrary;
 
 	public static Engine getEngine() {
 		if (null != mEngine)
@@ -79,6 +80,10 @@ public class Services {
 		throw new RuntimeException("Services.getDocumentCache(): trying to get null object");
 	}
 
+	public static DocumentLibrary getDocumentLibrary() {
+		return mDocumentLibrary;
+	}
+
 	public static boolean isStopped() {
 		return null == mEngine || null == mScanner || null == mHistory || null == mCoverpageManager || null == mFSFolders || null == mGenresCollection || null == mDocumentCache;
 	}
@@ -93,7 +98,8 @@ public class Services {
 		mScanner.initRoots(Engine.getMountedRootsMap(), mEngine.getAppPrivateDirs());
 		mHistory = new History(mScanner);
 		mScanner.setDirScanEnabled(activity.settings().getBool(ReaderView.PROP_APP_BOOK_PROPERTY_SCAN_ENABLED, true));
-		mCoverpageManager = new CoverpageManager();
+		mDocumentLibrary = new DocumentLibrary(activity);
+		mCoverpageManager = new CoverpageManager(mDocumentLibrary);
 		mFSFolders = new FileSystemFolders(mScanner);
 		mGenresCollection = GenresCollection.getInstance(activity);
 		mDocumentCache = new DocumentFileCache(activity);
@@ -126,5 +132,6 @@ public class Services {
 		mFSFolders = null;
 		mGenresCollection = null;
 		mDocumentCache = null;
+		mDocumentLibrary = null;
 	}
 }

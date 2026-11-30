@@ -21,6 +21,12 @@
 
 package org.coolreader.crengine;
 
+import android.annotation.TargetApi;
+import android.content.Context;
+import android.os.Build;
+import android.os.Environment;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MenuInflater;
@@ -351,7 +357,7 @@ public class CRRootView extends ViewGroup implements CoverpageReadyListener {
 		mOnlineCatalogsScroll.invalidate();
 	}
 
-	private void addBookStorageAction(LayoutInflater inflater, int title, int icon, Runnable action) {
+	private void addBookStorageAction(LayoutInflater inflater, CharSequence title, int icon, Runnable action) {
 		View view = inflater.inflate(R.layout.root_item_dir, null);
 		ImageView image = view.findViewById(R.id.item_icon);
 		TextView label = view.findViewById(R.id.item_name);
@@ -362,20 +368,34 @@ public class CRRootView extends ViewGroup implements CoverpageReadyListener {
 		mFilesystemScroll.addView(view);
 	}
 
+	@TargetApi(Build.VERSION_CODES.R)
+	private void addStorageVolumeActions(LayoutInflater inflater) {
+		StorageManager storage = (StorageManager) mActivity.getSystemService(Context.STORAGE_SERVICE);
+		if (storage == null)
+			return;
+		int icon = Utils.resolveResourceIdByAttr(mActivity, R.attr.media_flash_microsd_drawable, R.drawable.media_flash_sd_mmc);
+		for (StorageVolume volume : storage.getStorageVolumes()) {
+			String state = volume.getState();
+			if (Environment.MEDIA_MOUNTED.equals(state) || Environment.MEDIA_MOUNTED_READ_ONLY.equals(state)) {
+				addBookStorageAction(inflater, volume.getDescription(mActivity), icon,
+						() -> mActivity.pickBookFolder(volume.createOpenDocumentTreeIntent()));
+			}
+		}
+	}
+
 	private void updateFilesystems(List<FileInfo> dirs) {
 		LayoutInflater inflater = LayoutInflater.from(mActivity);
 		mFilesystemScroll.removeAllViews();
-		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT)
-			addBookStorageAction(inflater, R.string.mi_book_open, R.drawable.folder_bookmark, mActivity::pickBook);
-		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-			addBookStorageAction(inflater, R.string.add_book_folder, R.drawable.folder_blue, mActivity::pickBookFolder);
-			List<FileInfo> folders = mActivity.getDocumentLibrary().getFolders();
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT)
+			addBookStorageAction(inflater, mActivity.getText(R.string.mi_book_open), R.drawable.folder_bookmark, mActivity::pickBook);
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+			addBookStorageAction(inflater, mActivity.getText(R.string.add_book_folder), R.drawable.folder_blue, mActivity::pickBookFolder);
+			List<FileInfo> folders = Services.getDocumentLibrary().getFolders();
 			for (FileInfo folder : folders)
 				folder.parent = Services.getScanner().getRoot();
 			folders.addAll(dirs);
 			dirs = folders;
 		}
-        int idx = 0;
         for (final FileInfo item : dirs) {
             if (item == null)
                 continue;
@@ -403,8 +423,9 @@ public class CRRootView extends ViewGroup implements CoverpageReadyListener {
 				});
 			}
             mFilesystemScroll.addView(view);
-            ++idx;
         }
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+			addStorageVolumeActions(inflater);
 		mFilesystemScroll.invalidate();
 	}
 

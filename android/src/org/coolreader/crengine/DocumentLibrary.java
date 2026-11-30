@@ -83,7 +83,7 @@ public final class DocumentLibrary {
 			while (cursor.moveToNext()) {
 				String id = cursor.getString(0);
 				String name = cursor.getString(1);
-				if (id == null || name == null || name.isEmpty())
+				if (id == null || name == null || name.isEmpty() || name.startsWith("."))
 					continue;
 				boolean directory = DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2));
 				DocumentFormat format = directory ? null : DocumentFormat.byExtension(name);
@@ -140,10 +140,7 @@ public final class DocumentLibrary {
 		File book = new File(directory, safeName);
 		File temp = File.createTempFile("book", ".tmp", directory);
 		try {
-			try (InputStream input = resolver.openInputStream(uri); FileOutputStream output = new FileOutputStream(temp)) {
-				if (input == null || Utils.copyStreamContent(output, input) == 0)
-					throw new IOException("Document has no readable content");
-			}
+			writeDocument(uri, temp);
 			if (!temp.renameTo(book))
 				throw new IOException("Could not save the book copy");
 		} finally {
@@ -152,6 +149,24 @@ public final class DocumentLibrary {
 		FileInfo item = new FileInfo(book);
 		item.filename = name;
 		return item;
+	}
+
+	/** The cover extractor needs a seekable file. Do not keep a book copy just for its cover. */
+	byte[] scanCover(FileInfo item) throws IOException {
+		File temp = File.createTempFile("cover", ".tmp", context.getCacheDir());
+		try {
+			writeDocument(getUri(item), temp);
+			return Services.getEngine().scanBookCover(temp.getAbsolutePath());
+		} finally {
+			temp.delete();
+		}
+	}
+
+	private void writeDocument(Uri uri, File file) throws IOException {
+		try (InputStream input = resolver.openInputStream(uri); FileOutputStream output = new FileOutputStream(file)) {
+			if (input == null || Utils.copyStreamContent(output, input) == 0)
+				throw new IOException("Document has no readable content");
+		}
 	}
 
 	private static String hash(String value) throws IOException {

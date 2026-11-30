@@ -213,10 +213,6 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 		
 	}
 
-	private void invalidateAdapter(final FileListAdapter adapter) {
-		adapter.notifyInvalidated();
-	}
-	
 	CoverpageManager.CoverpageReadyListener coverpageListener;
 	public FileBrowser(CoolReader activity, Engine engine, Scanner scanner, History history, boolean hideEmptyGenres) {
 		super(activity);
@@ -229,17 +225,7 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 		this.mCoverpageManager = Services.getCoverpageManager();
 		this.mHideEmptyGenres = hideEmptyGenres;
 
-		coverpageListener = files -> {
-			if (currDirectory == null)
-				return;
-			boolean found = false;
-			for (CoverpageManager.ImageItem file : files) {
-				if (currDirectory.findItemByPathName(file.file.getPathName()) != null)
-					found = true;
-			}
-			if (found) // && mListView.getS
-				invalidateAdapter(currentListAdapter);
-		};
+		coverpageListener = files -> CoverpageManager.invalidateChildImages(mListView, files);
 		this.mCoverpageManager.addCoverpageReadyListener(coverpageListener);
 		super.onAttachedToWindow();
 		
@@ -989,9 +975,10 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 		mScanControl = request;
 		showDirectoryInternal(folder, itemToSelect);
 		mActivity.setBrowserProgressStatus(true);
+		DocumentLibrary library = Services.getDocumentLibrary();
 		BackgroundThread.instance().postBackground(() -> {
 			try {
-				List<FileInfo> items = mActivity.getDocumentLibrary().listFolder(folder);
+				List<FileInfo> items = library.listFolder(folder);
 				BackgroundThread.instance().postGUI(() -> {
 					if (request.isStopped())
 						return;
@@ -1236,16 +1223,17 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 					boolean isSimple = (viewType == VIEW_TYPE_FILE_SIMPLE);
 					if ( image!=null ) {
 						if ( isSimple ) {
-							image.setImageResource(item.format.getIconResourceId());
+							image.setImageResource(item.format == null ? R.drawable.cr3_browser_book_txt : item.format.getIconResourceId());
 						} else {
-							if (coverPagesEnabled && !item.isStorageDocument()) {
-								image.setImageDrawable(mCoverpageManager.getCoverpageDrawableFor(mActivity.getDB(), item));
+							if (coverPagesEnabled && item.format != null) {
+								image.setImageDrawable(mCoverpageManager.getCoverpageDrawableFor(mActivity.getDB(), item, coverPageWidth, coverPageHeight));
 								image.setMinimumHeight(coverPageHeight);
 								image.setMinimumWidth(coverPageWidth);
 								image.setMaxHeight(coverPageHeight);
 								image.setMaxWidth(coverPageWidth);
-								image.setTag(item);
+								image.setTag(new CoverpageManager.ImageItem(item, coverPageWidth, coverPageHeight));
 							} else {
+								image.setTag(null);
 								image.setImageDrawable(null);
 								image.setMinimumHeight(0);
 								image.setMinimumWidth(0);
