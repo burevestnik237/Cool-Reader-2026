@@ -71,15 +71,46 @@ To build debian package, copy one of package descriptions from packages director
 Android Build Instructions
 --------------------------
 
-* Deploy/update third party libraries: in terminal call script thirdparty-deploy.sh
+Use JDK 17 and the checked in Gradle 8.7 wrapper. Install the Android SDK
+command line tools, set `JAVA_HOME` and `ANDROID_HOME`, then install the SDK
+packages below. The GitHub Actions workflow builds on Ubuntu 24.04.
 
-In Windows can be used git bash terminal
+```sh
+sdkmanager --licenses
+sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;26.1.10909125' 'cmake;3.22.1'
+```
 
-        $ ./thirdparty-deploy.sh
+Add `cmake.dir=/absolute/path/to/android-sdk/cmake/3.22.1` to
+`android/local.properties` to select CMake 3.22.1. Keep any existing
+`sdk.dir` entry. Run these commands from the repository root using Bash,
+with `curl`, `tar`, `patch` and `sha512sum` available.
 
-* Use Android Studio - open subdirectory "android" as Android Studio project
+```sh
+bash ./thirdparty-deploy.sh
+cd android
+bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :genrescollection:testDebugUnitTest
+```
 
-Ensure that you have Android SDK and NDK installed
+Android Studio can open the `android` directory. Select JDK 17 for Gradle.
+When using Git Bash on Windows, check out the repository with LF line endings
+for the shell scripts and use `gradlew.bat` from the `android` directory in
+PowerShell to run the same Gradle tasks.
+
+The universal APK is `android/app/build/outputs/apk/debug/app-universal-debug.apk`.
+The Actions run also provides an ARM64 APK and issuer, manifest and checksum
+information in the `cool-reader-debug` artifact.
+
+For a fresh installation on Android 13, copy the universal APK to the tablet
+and open it with the file manager. Android may ask you to permit installation
+from that file manager. Alternatively, enable USB debugging and run `adb install`
+with the local path to the APK. The package is `org.coolreader`. Android requires
+matching signatures to update an existing installation with the same package
+identity. Export your settings and bookmarks before removing an existing copy,
+since uninstalling deletes its private application data.
+
+This baseline is for installation and startup testing. Shared ebook folder
+access, notification and text to speech compatibility, and HTTPS certificate
+validation remain known application issues.
 
 QtCreator Build Instructions (Windows)
 --------------------------------------

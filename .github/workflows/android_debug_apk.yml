@@ -76,3 +76,29 @@ jobs:
             apk-badging.txt
             apk-signature.txt
             apk-sha256.txt
+
+      - name: Install and launch on Android 13
+        shell: bash
+        run: |
+          sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-33;default;x86_64'
+          "$sdk_tools/sdkmanager" 'platform-tools' 'emulator' "$image"
+          printf 'no\n' | "$sdk_tools/avdmanager" create avd --name coolreader33 --package "$image"
+          sudo chmod a+rw /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          emulator_log="$RUNNER_TEMP/coolreader-emulator.log"
+          "$ANDROID_HOME/emulator/emulator" @coolreader33 -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader > "$emulator_log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 180 adb wait-for-device || ! timeout 180 bash -c \
+            'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'; then
+            tail -100 "$emulator_log"
+            exit 1
+          fi
+          adb shell getprop ro.build.version.sdk | tr -d '\r' | grep -x 33
+          adb install android/app/build/outputs/apk/debug/app-universal-debug.apk
+          adb shell am start -W -n org.coolreader/.CoolReader | tee launch.txt
+          grep -q '^Status: ok' launch.txt
+          sleep 5
+          adb shell pidof org.coolreader || { adb logcat -d -b crash; exit 1; }
