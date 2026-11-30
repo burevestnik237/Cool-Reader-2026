@@ -20,6 +20,7 @@
 
 package org.coolreader.crengine;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -41,6 +42,7 @@ import android.widget.ImageView;
 public class CoverpageManager {
 
 	public static final Logger log = L.create("cp");
+	private final DocumentLibrary documentLibrary;
 	
 	public static class ImageItem {
 		public FileInfo file;
@@ -52,7 +54,8 @@ public class CoverpageManager {
 			this.maxHeight = maxHeight;
 		}
 		public boolean fileMatches(ImageItem item) {
-			return file.pathNameEquals(item.file);
+			return file.pathNameEquals(item.file) && (!file.isStorageDocument()
+					|| (file.createTime == item.file.createTime && file.size == item.file.size));
 		}
 		public boolean sizeMatches(ImageItem item) {
 			return (maxWidth == item.maxWidth && maxHeight == item.maxHeight)
@@ -153,7 +156,8 @@ public class CoverpageManager {
 	/**
 	 * Constructor.
 	 */
-	public CoverpageManager () {
+	public CoverpageManager(DocumentLibrary documentLibrary) {
+		this.documentLibrary = documentLibrary;
 	}
 	
 	/**
@@ -496,11 +500,26 @@ public class CoverpageManager {
 					final ImageItem fileInfo = file;
 					if (fileInfo.file.format.canParseCoverpages) {
 						BackgroundThread.instance().postBackground(() -> {
-							byte[] data = Services.getEngine().scanBookCover(fileInfo.file.getPathName());
+							FileInfo book = fileInfo.file;
+							boolean storageDocument = book.isStorageDocument();
+							byte[] data = null;
+							if (storageDocument) {
+								synchronized (LOCK) {
+									if (mCache.getItem(fileInfo) == null)
+										return;
+								}
+								try {
+									data = documentLibrary.scanCover(book);
+								} catch (IOException | RuntimeException e) {
+									log.w("Could not read the selected book's cover", e);
+								}
+							} else {
+								data = Services.getEngine().scanBookCover(book.getPathName());
+							}
 							if (data == null)
 								data = new byte[] {};
-							if (fileInfo.file.format.needCoverPageCaching())
-								db.saveBookCoverpage(fileInfo.file, data);
+							if (!storageDocument && book.format.needCoverPageCaching())
+								db.saveBookCoverpage(book, data);
 							coverpageLoaded(fileInfo, data);
 						});
 					} else {
@@ -518,15 +537,18 @@ public class CoverpageManager {
 			if (file == null || file.file == null || file.file.format == null)
 				return;
 			BitmapCacheItem item = mCache.getItem(file);
-			if (item != null && (item.state == State.READY || item.state == State.DRAWING))
+			boolean storageDocument = file.file.isStorageDocument();
+			if (item != null && (storageDocument || item.state == State.READY || item.state == State.DRAWING))
 				return;
-			if (file.file.format.needCoverPageCaching()) {
+			if (!storageDocument && file.file.format.needCoverPageCaching()) {
 				if (mCheckFileCacheQueue.addOnTop(file)) {
 					log.v("Scheduled coverpage DB lookup for " + file);
 					scheduleCheckCache(db);
 				}
 			} else {
 				if (mScanFileQueue.addOnTop(file)) {
+					if (storageDocument)
+						setItemState(file, State.LOAD_SCHEDULED);
 					log.v("Scheduled coverpage filescan for " + file);
 					scheduleScanFile(db);
 				}

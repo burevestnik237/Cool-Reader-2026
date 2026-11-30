@@ -28,7 +28,6 @@ package org.coolreader;
 import android.Manifest;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -57,6 +56,7 @@ import org.coolreader.crengine.BrowserViewLayout;
 import org.coolreader.crengine.CRRootView;
 import org.coolreader.crengine.CRToolBar;
 import org.coolreader.crengine.DeviceInfo;
+import org.coolreader.crengine.DocumentLibrary;
 import org.coolreader.crengine.DocumentsContractWrapper;
 import org.coolreader.crengine.Engine;
 import org.coolreader.crengine.ErrorDialog;
@@ -85,7 +85,7 @@ import org.koekak.android.ebookdownloader.SonyBookSelector;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.text.SimpleDateFormat;
@@ -99,6 +99,7 @@ public class CoolReader extends BaseActivity {
 
 	private ReaderView mReaderView;
 	private ReaderViewLayout mReaderFrame;
+	private int mBookOpenRequest;
 	private FileBrowser mBrowser;
 	private View mBrowserTitleBar;
 	private CRToolBar mBrowserToolBar;
@@ -149,6 +150,8 @@ public class CoolReader extends BaseActivity {
 	private static final int REQUEST_CODE_READ_PHONE_STATE_PERM = 2;
 	private static final int REQUEST_CODE_GOOGLE_DRIVE_SIGN_IN = 3;
 	private static final int REQUEST_CODE_OPEN_DOCUMENT_TREE = 11;
+	private static final int REQUEST_CODE_OPEN_BOOK = 12;
+	private static final int REQUEST_CODE_ADD_BOOK_FOLDER = 13;
 
 	// open document tree activity commands
 	private static final int ODT_CMD_NO_SPEC = -1;
@@ -283,6 +286,7 @@ public class CoolReader extends BaseActivity {
 
 	@Override
 	protected void onDestroy() {
+		mBookOpenRequest++;
 
 		log.i("CoolReader.onDestroy() entered");
 		if (!CLOSE_BOOK_ON_STOP && mReaderView != null)
@@ -760,7 +764,7 @@ public class CoolReader extends BaseActivity {
 		if (Intent.ACTION_VIEW.equals(intent.getAction())) {
 			uri = intent.getData();
 			intent.setData(null);
-			if (uri != null) {
+			if (uri != null && (!"content".equals(uri.getScheme()) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)) {
 				fileToOpen = filePathFromUri(uri);
 			}
 		} else {
@@ -773,7 +777,7 @@ public class CoolReader extends BaseActivity {
 			}
 		}
 
-		if (fileToOpen == null && intent.getExtras() != null) {
+		if (fileToOpen == null && uri == null && intent.getExtras() != null) {
 			log.d("extras=" + intent.getExtras());
 			fileToOpen = intent.getExtras().getString(OPEN_FILE_PARAM);
 		}
@@ -1097,7 +1101,7 @@ public class CoolReader extends BaseActivity {
 
 	private void requestStoragePermissions() {
 		// check or request permission for storage
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
 			int readExtStoragePermissionCheck = checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE);
 			int writeExtStoragePermissionCheck = checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE);
 			ArrayList<String> needPerms = new ArrayList<>();
@@ -1504,6 +1508,7 @@ public class CoolReader extends BaseActivity {
 	public static final String OPEN_FILE_PARAM = "FILE_TO_OPEN";
 
 	public void loadDocument(final String item, final Runnable doneCallback, final Runnable errorCallback, final boolean forceSync) {
+		mBookOpenRequest++;
 		runInReader(() -> mReaderView.loadDocument(item, forceSync ? () -> {
 			if (null != doneCallback)
 				doneCallback.run();
@@ -1532,18 +1537,44 @@ public class CoolReader extends BaseActivity {
 	}
 
 	public void loadDocumentFromUri(Uri uri, Runnable doneCallback, Runnable errorCallback) {
-		runInReader(() -> {
-			ContentResolver contentResolver = getContentResolver();
-			InputStream inputStream;
+		loadDocumentFromUri(uri, null, doneCallback, errorCallback);
+	}
+
+	private void loadDocumentFromUri(Uri uri, String name, Runnable doneCallback, Runnable errorCallback) {
+		DocumentLibrary library = Services.getDocumentLibrary();
+		final int request = ++mBookOpenRequest;
+		Runnable onError = errorCallback != null ? errorCallback : () -> showToast(R.string.cant_open_file, name == null ? uri.getLastPathSegment() : name);
+		BackgroundThread.instance().postBackground(() -> {
 			try {
-				inputStream = contentResolver.openInputStream(uri);
-				// TODO: Fix this
-				// Don't save the last opened document from the stream in the cloud, since we still cannot open it later in this program.
-				mReaderView.loadDocumentFromStream(inputStream, uri.getPath(), doneCallback, errorCallback);
-			} catch (Exception e) {
-				errorCallback.run();
+				FileInfo book = library.copyForReading(uri, name);
+				BackgroundThread.instance().postGUI(() -> {
+					if (request == mBookOpenRequest && !isFinishing())
+						runInReader(() -> mReaderView.loadDocument(book, doneCallback, onError));
+				});
+			} catch (IOException | RuntimeException e) {
+				log.e("Could not open the selected document", e);
+				BackgroundThread.instance().postGUI(() -> {
+					if (request == mBookOpenRequest && !isFinishing())
+						onError.run();
+				});
 			}
 		});
+	}
+
+	public void pickBook() {
+		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+		intent.addCategory(Intent.CATEGORY_OPENABLE);
+		intent.setType("*/*");
+		startActivityForResult(intent, REQUEST_CODE_OPEN_BOOK);
+	}
+
+	public void pickBookFolder() {
+		pickBookFolder(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE));
+	}
+
+	public void pickBookFolder(Intent intent) {
+		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+		startActivityForResult(intent, REQUEST_CODE_ADD_BOOK_FOLDER);
 	}
 
 	public void loadDocument(FileInfo item, boolean forceSync) {
@@ -1551,6 +1582,10 @@ public class CoolReader extends BaseActivity {
 	}
 
 	public void loadDocument(FileInfo item, Runnable doneCallback, Runnable errorCallback, boolean forceSync) {
+		if (item.isStorageDocument()) {
+			loadDocumentFromUri(DocumentLibrary.getUri(item), item.filename, doneCallback, errorCallback);
+			return;
+		}
 		log.d("Activities.loadDocument(" + item.pathname + ")");
 		loadDocument(item.getPathName(), doneCallback, errorCallback, forceSync);
 	}
@@ -1655,6 +1690,33 @@ public class CoolReader extends BaseActivity {
 
 	@Override
 	protected void onActivityResult(int requestCode, int resultCode, Intent intent) {
+		if (requestCode == REQUEST_CODE_OPEN_BOOK || requestCode == REQUEST_CODE_ADD_BOOK_FOLDER) {
+			if (resultCode != RESULT_OK || intent == null || intent.getData() == null)
+				return;
+			Uri uri = intent.getData();
+			if (requestCode == REQUEST_CODE_OPEN_BOOK) {
+				loadDocumentFromUri(uri, null, null);
+				return;
+			}
+			DocumentLibrary library = Services.getDocumentLibrary();
+			BackgroundThread.instance().postBackground(() -> {
+				try {
+					FileInfo folder = library.addFolder(uri);
+					BackgroundThread.instance().postGUI(() -> {
+						if (!isFinishing()) {
+							folder.parent = Services.getScanner().getRoot();
+							if (mHomeFrame != null)
+								mHomeFrame.refreshFileSystemFolders();
+							showDirectory(folder);
+						}
+					});
+				} catch (RuntimeException e) {
+					log.e("Could not add the selected folder", e);
+					BackgroundThread.instance().postGUI(() -> showToast(R.string.book_folder_unavailable));
+				}
+			});
+			return;
+		}
 		try {
 			mDictionaries.onActivityResult(requestCode, resultCode, intent);
 		} catch (DictionaryException e) {

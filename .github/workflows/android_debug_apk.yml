@@ -109,3 +109,19 @@ jobs:
           grep -q '^Status: ok' launch.txt
           sleep 5
           adb shell pidof org.coolreader || { adb logcat -d -b crash; exit 1; }
+
+      - name: Build preview for physical device testing
+        working-directory: android
+        shell: bash
+        run: |
+          bash ./gradlew --no-daemon -PcoolreaderPreview=2 :app:assembleDebug
+          apk="$RUNNER_TEMP/Cool Reader Preview 2.apk"
+          cp app/build/outputs/apk/debug/app-universal-debug.apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "^package: name='org.coolreader.preview2' "
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cool-reader-preview
+          path: ${{ runner.temp }}/Cool Reader Preview 2.apk
+          if-no-files-found: error

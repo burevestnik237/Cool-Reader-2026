@@ -6,6 +6,7 @@ android {
     buildToolsVersion "35.0.0"
     defaultConfig {
         applicationId "org.coolreader"
+        manifestPlaceholders.readerLabel = '@string/app_name'
         minSdkVersion 4
         targetSdkVersion 35
         // When new version released, version code must be incremented at least by 8
@@ -55,6 +56,11 @@ android {
             }
         }
         debug {
+            if (project.hasProperty('coolreaderPreview')) {
+                def secondPreview = project.property('coolreaderPreview') == '2'
+                applicationIdSuffix(secondPreview ? '.preview2' : '.preview')
+                manifestPlaceholders.readerLabel = secondPreview ? 'Cool Reader Preview 2' : 'Cool Reader Preview'
+            }
             minifyEnabled false
             shrinkResources false
             jniDebuggable true
