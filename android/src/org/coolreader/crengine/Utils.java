@@ -541,21 +541,14 @@ public class Utils {
 	
 	public static String formatDate( Activity activity, long timeStamp )
 	{
-		if ( timeStamp<5000*60*60*24*1000 )
+		if (timeStamp <= 0)
 			return "";
 		TimeZone tz = java.util.TimeZone.getDefault();
-		Calendar now = Calendar.getInstance(tz);
 		Calendar c = Calendar.getInstance(tz);
 		c.setTimeInMillis(timeStamp);
 		if ( c.get(Calendar.YEAR)<1980 )
 			return "";
-		if ( c.get(Calendar.YEAR)==now.get(Calendar.YEAR)
-				&& c.get(Calendar.MONTH)==now.get(Calendar.MONTH)
-				&& c.get(Calendar.DAY_OF_MONTH)==now.get(Calendar.DAY_OF_MONTH)) {
-			return formatTime(activity, timeStamp);
-		} else {
-			return DateFormat.getDateFormat(activity.getApplicationContext()).format(c.getTime());
-		}
+		return DateFormat.getDateFormat(activity.getApplicationContext()).format(c.getTime());
 	}
 	
 //	static private ThreadLocal<SimpleDateFormat> dateFormatThreadLocal = new ThreadLocal<SimpleDateFormat>(); 
@@ -611,14 +604,21 @@ public class Utils {
 			return String.valueOf(size/1000000000L) + "G";
 	}
 
-	public static String formatFileInfo(Activity activity, FileInfo item) {
-		return formatSize(item.size) + " " + (item.format!=null ? item.format.name().toLowerCase() : "") + " " + formatDate(activity, item.createTime);
+	private static long getBookUpdateTime(FileInfo item, Bookmark position) {
+		return position == null ? item.createTime : Math.max(item.createTime, position.getTimeStamp());
 	}
 
-	public static String formatLastPosition(Activity activity, Bookmark pos) {
+	public static String formatFileInfo(Activity activity, FileInfo item, Bookmark position) {
+		return formatSize(item.size) + " " + (item.format!=null ? item.format.name().toLowerCase() : "") + " "
+				+ formatDate(activity, getBookUpdateTime(item, position));
+	}
+
+	public static String formatLastPosition(Activity activity, FileInfo item, Bookmark pos) {
 		if ( pos!=null && pos.getPercent() > 0 && pos.getTimeStamp() > 0) {
-			//return formatPercent(pos.getPercent()) + " " + formatDate(activity, pos.getTimeStamp());
-			return formatPercent(pos.getPercent()) + " " + formatDate(activity, pos.getTimeStamp()) + " (" + formatTimeElapsed(pos.getTimeElapsed()) + ")";
+			String readingDate = formatDate(activity, pos.getTimeStamp());
+			String updateDate = formatDate(activity, getBookUpdateTime(item, pos));
+			String date = readingDate.equals(updateDate) ? "" : " " + readingDate;
+			return formatPercent(pos.getPercent()) + date + " (" + formatTimeElapsed(pos.getTimeElapsed()) + ")";
 		} else {
 			return "";
 		}

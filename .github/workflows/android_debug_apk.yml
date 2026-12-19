@@ -57,7 +57,8 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
           cat apk-badging.txt
-          grep -q "^package: name='org.coolreader' " apk-badging.txt
+          grep -q "^package: name='org.coolreader' .*versionName='3.3.1'" apk-badging.txt
+          grep -qx "application-label:'Cool Reader 2026'" apk-badging.txt
           grep -qx "targetSdkVersion:'35'" apk-badging.txt
           unzip -Z1 "$apk" > apk-entries.txt
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
@@ -115,13 +116,15 @@ jobs:
         shell: bash
         run: |
           bash ./gradlew --no-daemon -PcoolreaderPreview=3 :app:assembleDebug
-          apk="$RUNNER_TEMP/Cool Reader Preview 3.apk"
+          apk="$RUNNER_TEMP/Cool Reader 2026 3.3.1.apk"
           cp app/build/outputs/apk/debug/app-universal-debug.apk "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "^package: name='org.coolreader.preview3' "
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/preview-badging.txt"
+          grep "^package: name='org.coolreader.preview3' .*versionName='3.3.1'" "$RUNNER_TEMP/preview-badging.txt"
+          grep -x "application-label:'Cool Reader 2026'" "$RUNNER_TEMP/preview-badging.txt"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: cool-reader-preview
-          path: ${{ runner.temp }}/Cool Reader Preview 3.apk
+          path: ${{ runner.temp }}/Cool Reader 2026 3.3.1.apk
           if-no-files-found: error

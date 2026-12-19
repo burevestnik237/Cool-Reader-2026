@@ -128,6 +128,7 @@ public final class DocumentLibrary {
 	/** Give the native engine a stable private file, including for nonseekable providers. */
 	public FileInfo copyForReading(Uri uri, String displayName) throws IOException {
 		String name = displayName == null ? displayName(uri) : displayName;
+		long modified = lastModified(uri);
 		String identity = DocumentsContract.isDocumentUri(context, uri)
 				? uri.getAuthority() + ":" + DocumentsContract.getDocumentId(uri) : uri.toString();
 		File book = readingFile(identity, name);
@@ -142,9 +143,24 @@ public final class DocumentLibrary {
 		} finally {
 			temp.delete();
 		}
+		if (modified > 0)
+			book.setLastModified(modified);
 		FileInfo item = new FileInfo(book);
 		item.filename = name;
+		if (modified > 0)
+			item.createTime = modified;
 		return item;
+	}
+
+	private long lastModified(Uri uri) {
+		try (Cursor cursor = resolver.query(uri,
+				new String[] { DocumentsContract.Document.COLUMN_LAST_MODIFIED }, null, null, null)) {
+			if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0))
+				return cursor.getLong(0);
+		} catch (IllegalArgumentException | UnsupportedOperationException | SecurityException ignored) {
+			// Some providers expose the book stream without modification metadata.
+		}
+		return 0;
 	}
 
 	/** Use the same path for history lookup and for the reader's existing private copy. */
