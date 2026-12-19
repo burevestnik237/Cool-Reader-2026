@@ -117,8 +117,10 @@ it can reopen the book from Recent books.
 On Android 11 and later, storage volume shortcuts open Android's folder picker
 at the corresponding volume. For books on a removable card, select the Books
 folder on the card and grant read access. It then appears on the home screen.
-The `cool-reader-preview` artifact contains Cool Reader Preview 3. Install it
-alongside the earlier preview and select your books folder in the new app.
+The `cool-reader-preview` artifact contains the Cool Reader 2026 test package
+(`org.coolreader.preview3`). An existing Preview 3 installation can be upgraded
+with an APK signed by the same key. For locally signed tablet builds, continue
+using the same local Android debug keystore for later updates.
 
 Notification and text to speech compatibility and HTTPS certificate validation
 remain known application issues.

@@ -104,7 +104,7 @@ public class StatusBar extends LinearLayout implements Settings {
 			lblTitle = (TextView)content.findViewById(R.id.title);
 			lblPosition = (TextView)content.findViewById(R.id.position);
 
-			lblTitle.setText("Cool Reader " + activity.getVersion());
+			lblTitle.setText(activity.getString(R.string.app_name) + " " + activity.getVersion());
 			lblTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize);
 			lblTitle.setTextColor(0xFF000000 | color);
 
