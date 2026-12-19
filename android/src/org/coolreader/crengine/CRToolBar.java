@@ -647,6 +647,7 @@ public class CRToolBar extends ViewGroup {
 		int [] location = new int[2];
 		anchor.getLocationOnScreen(location);
 		int popupY = location[1];
+		context.trackToolbarPopup(popup);
 		if (popupLocation == Settings.VIEWER_TOOLBAR_BOTTOM)
 			popup.showAtLocation(anchor, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 0, 0); //location[0], popupY - anchor.getHeight());
 		else

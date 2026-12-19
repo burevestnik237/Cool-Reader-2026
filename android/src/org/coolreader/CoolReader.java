@@ -1336,6 +1336,7 @@ public class CoolReader extends BaseActivity {
 			if (mCurrentFrame == mBrowserFrame) {
 				// update recent books directory
 				mBrowser.refreshDirectory(Services.getScanner().getRecentDir(), null);
+				mBrowser.refreshReadingProgress();
 			} else {
 				if (null != mBrowser)
 					mBrowser.stopCurrentScan();

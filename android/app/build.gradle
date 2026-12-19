@@ -57,9 +57,10 @@ android {
         }
         debug {
             if (project.hasProperty('coolreaderPreview')) {
-                def secondPreview = project.property('coolreaderPreview') == '2'
-                applicationIdSuffix(secondPreview ? '.preview2' : '.preview')
-                manifestPlaceholders.readerLabel = secondPreview ? 'Cool Reader Preview 2' : 'Cool Reader Preview'
+                def previewNumber = project.property('coolreaderPreview').toString()
+                def suffix = previewNumber in ['2', '3'] ? previewNumber : ''
+                applicationIdSuffix ".preview${suffix}"
+                manifestPlaceholders.readerLabel = suffix ? "Cool Reader Preview ${suffix}" : 'Cool Reader Preview'
             }
             minifyEnabled false
             shrinkResources false

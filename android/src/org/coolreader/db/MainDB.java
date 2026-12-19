@@ -736,6 +736,39 @@ public class MainDB extends BaseDB {
 			book.setBookmarks(bookmarks);
 		}
 	}
+
+	/** Read saved last positions for the requested paths, even outside Recent books. */
+	public Map<String, Bookmark> loadLastPositions(ArrayList<String> paths) {
+		Map<String, Bookmark> result = new HashMap<>();
+		if (!isOpened() || paths.isEmpty())
+			return result;
+		beginReading();
+		try {
+			// Stay under SQLite's bound parameter limit for large folders.
+			for (int start = 0; start < paths.size(); start += 500) {
+				int end = Math.min(start + 500, paths.size());
+				String[] args = paths.subList(start, end).toArray(new String[0]);
+				String placeholders = android.text.TextUtils.join(",", Collections.nCopies(args.length, "?"));
+				String sql = "SELECT b.pathname, bm.percent, bm.time_stamp, bm.time_elapsed "
+						+ "FROM book b JOIN bookmark bm ON bm.book_fk=b.id "
+						+ "WHERE bm.type=" + Bookmark.TYPE_LAST_POSITION + " AND b.pathname IN (" + placeholders + ") "
+						+ "ORDER BY bm.time_stamp";
+				try (Cursor cursor = mDB.rawQuery(sql, args)) {
+					while (cursor.moveToNext()) {
+						Bookmark position = new Bookmark();
+						position.setType(Bookmark.TYPE_LAST_POSITION);
+						position.setPercent(cursor.getInt(1));
+						position.setTimeStamp(cursor.getLong(2));
+						position.setTimeElapsed(cursor.getLong(3));
+						result.put(cursor.getString(0), position);
+					}
+				}
+			}
+		} finally {
+			endReading();
+		}
+		return result;
+	}
 	
 	//=======================================================================================
     // Item groups access code

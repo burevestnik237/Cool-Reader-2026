@@ -43,6 +43,7 @@ import org.coolreader.crengine.Utils;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Map;
 
 public class CRDBService extends BaseService {
 	public static final Logger log = L.create("db");
@@ -511,6 +512,20 @@ public class CRDBService extends BaseService {
 		});
 	}
 
+	public interface LastPositionsLoadingCallback {
+		void onLastPositionsLoaded(Map<String, Bookmark> positions);
+	}
+
+	public void loadLastPositions(final ArrayList<String> paths, final LastPositionsLoadingCallback callback, final Handler handler) {
+		execTask(new Task("loadLastPositions") {
+			@Override
+			public void work() {
+				final Map<String, Bookmark> positions = mainDB.loadLastPositions(paths);
+				sendTask(handler, () -> callback.onLastPositionsLoaded(positions));
+			}
+		});
+	}
+
 	public void loadFileInfos(final ArrayList<String> pathNames, final Scanner.ScanControl control, final Engine.ProgressControl progress, final FileInfoLoadingCallback callback, final Handler handler) {
 		execTask(new Task("loadFileInfos") {
 			@Override
@@ -723,6 +738,10 @@ public class CRDBService extends BaseService {
 
 		public void saveSearchHistory(final BookInfo book, String sHist) {
 			getService().saveSearchHistory(new BookInfo(book), sHist);
+		}
+
+		public void loadLastPositions(ArrayList<String> paths, LastPositionsLoadingCallback callback) {
+			getService().loadLastPositions(paths, callback, new Handler());
 		}
 
     	public void deleteRecentPosition(final FileInfo fileInfo)	{
