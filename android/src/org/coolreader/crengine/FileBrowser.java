@@ -61,7 +61,9 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 public class FileBrowser extends LinearLayout implements FileInfoChangeListener {
 
@@ -75,6 +77,8 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 	History mHistory;
 	ListView mListView;
 	boolean mHideEmptyGenres;
+	private Map<String, Bookmark> readingPositions = Collections.emptyMap();
+	private int readingProgressRequest;
 
 	public static final int MAX_SUBDIR_LEN = 32;
 	
@@ -247,6 +251,7 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 
 	public void onClose() {
 		mScanControl.stop();
+		readingProgressRequest++;
 		this.mCoverpageManager.removeCoverpageReadyListener(coverpageListener);
 		coverpageListener = null;
 		super.onDetachedFromWindow();
@@ -1049,6 +1054,43 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 	}
 	private boolean isSimpleViewMode = true;
 
+	private Bookmark getReadingPosition(FileInfo item) {
+		String path = item.getReadingPath();
+		if (path == null)
+			return null;
+		BookInfo book = mHistory.getBookInfo(path);
+		return book != null ? book.getLastPosition() : readingPositions.get(path);
+	}
+
+	private String getReadingPercent(FileInfo item, Bookmark position) {
+		if (item.getReadingPath() == null)
+			return "";
+		int percent = position != null ? Math.max(0, Math.min(10000, position.getPercent())) : 0;
+		return percent == 0 ? "0%" : Utils.formatPercent(percent);
+	}
+
+	public void refreshReadingProgress() {
+		int request = ++readingProgressRequest;
+		if (currDirectory == null)
+			return;
+		ArrayList<String> paths = new ArrayList<>();
+		for (int i = 0; i < currDirectory.fileCount(); i++) {
+			String path = currDirectory.getFile(i).getReadingPath();
+			if (path != null)
+				paths.add(path);
+		}
+		currentListAdapter.notifyDataSetChanged();
+		CRDBService.LocalBinder db = mActivity.getDB();
+		if (paths.isEmpty() || db == null)
+			return;
+		db.loadLastPositions(paths, positions -> {
+			if (request != readingProgressRequest)
+				return;
+			readingPositions = positions;
+			currentListAdapter.notifyDataSetChanged();
+		});
+	}
+
 	private FileListAdapter currentListAdapter;
 	
 	private class FileListAdapter extends BaseListAdapter {
@@ -1221,6 +1263,8 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 					}
 				} else {
 					boolean isSimple = (viewType == VIEW_TYPE_FILE_SIMPLE);
+					Bookmark position = getReadingPosition(item);
+					String percent = getReadingPercent(item, position);
 					if ( image!=null ) {
 						if ( isSimple ) {
 							image.setImageResource(item.format == null ? R.drawable.cr3_browser_book_txt : item.format.getIconResourceId());
@@ -1245,6 +1289,7 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 					if ( isSimple ) {
 						String fn = item.getFileNameToDisplay();
 						setText( filename, fn );
+						setText(field2, percent);
 					} else {
 						setText( author, Utils.formatAuthors(item.authors) );
 						String seriesName = Utils.formatSeries(item.series, item.seriesNumber);
@@ -1280,8 +1325,10 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 						if (field1 != null)
 							field1.setText(onlineBookInfo + "  " + state + " " + Utils.formatFileInfo(mActivity, item));
 						//field2.setText(formatDate(pos!=null ? pos.getTimeStamp() : item.createTime));
-						if (field2 != null)
-							field2.setText(Utils.formatLastPosition(mActivity, mHistory.getLastPos(item)));
+						if (field2 != null) {
+							String progress = Utils.formatLastPosition(mActivity, position);
+							field2.setText(progress.isEmpty() ? percent : progress);
+						}
 						//field3.setText(pos!=null ? formatPercent(pos.getPercent()) : null);
 						if (infoButton != null)
 							infoButton.setOnClickListener(v -> mActivity.editBookInfo(Services.getScanner().createRecentRoot(), item));
@@ -1374,6 +1421,8 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 	}
 	
 	private void setCurrDirectory(FileInfo newCurrDirectory) {
+		if (currDirectory != newCurrDirectory)
+			readingPositions = Collections.emptyMap();
 		if (currDirectory != null && currDirectory != newCurrDirectory) {
 			ArrayList<CoverpageManager.ImageItem> filesToUqueue = new ArrayList<CoverpageManager.ImageItem>();
 			for (int i=0; i<currDirectory.fileCount(); i++)
@@ -1411,7 +1460,7 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 		mActivity.setBrowserTitle(title);
 		if (mListView.getAdapter() != currentListAdapter)
 			mListView.setAdapter(currentListAdapter);
-		currentListAdapter.notifyDataSetChanged();
+		refreshReadingProgress();
 		mListView.setSelection(index);
 		mListView.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
 		mListView.invalidate();

@@ -58,6 +58,7 @@ import android.view.ViewConfiguration;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.WindowManager.LayoutParams;
+import android.widget.PopupWindow;
 import android.widget.Toast;
 
 import org.coolreader.Dictionaries;
@@ -87,6 +88,7 @@ public class BaseActivity extends Activity implements Settings {
 
 	private static final Logger log = L.create("ba");
 	private View mDecorView;
+	private PopupWindow toolbarPopup;
 
 	private CRDBServiceAccessor mCRDBService;
 	protected Dictionaries mDictionaries;
@@ -295,6 +297,8 @@ public class BaseActivity extends Activity implements Settings {
 	@Override
 	protected void onPause() {
 		log.i("CoolReader.onPause() : saving reader state");
+		dismissToolbarPopup();
+		closeContextMenu();
 		mIsStarted = false;
 		mPaused = true;
 		releaseBacklightControl();
@@ -1489,6 +1493,23 @@ public class BaseActivity extends Activity implements Settings {
 		ArrayList<ReaderAction> list = new ArrayList<>(actions.length);
 		Collections.addAll(list, actions);
 		showActionsPopupMenu(list, onActionHandler);
+	}
+
+	void trackToolbarPopup(PopupWindow popup) {
+		dismissToolbarPopup();
+		toolbarPopup = popup;
+		popup.setOnDismissListener(() -> {
+			if (toolbarPopup == popup)
+				toolbarPopup = null;
+		});
+	}
+
+	private void dismissToolbarPopup() {
+		if (toolbarPopup != null) {
+			PopupWindow popup = toolbarPopup;
+			toolbarPopup = null;
+			popup.dismiss();
+		}
 	}
 
 	public void showActionsPopupMenu(final ArrayList<ReaderAction> actions, final CRToolBar.OnActionHandler onActionHandler) {

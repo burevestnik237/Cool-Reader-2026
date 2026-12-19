@@ -93,6 +93,8 @@ public final class DocumentLibrary {
 				item.format = format;
 				item.size = cursor.getLong(3);
 				item.createTime = cursor.getLong(4);
+				if (!directory)
+					item.documentReadingPath = readingFile(document.getAuthority() + ":" + id, name).getAbsolutePath();
 				result.add(item);
 			}
 		}
@@ -126,18 +128,12 @@ public final class DocumentLibrary {
 	/** Give the native engine a stable private file, including for nonseekable providers. */
 	public FileInfo copyForReading(Uri uri, String displayName) throws IOException {
 		String name = displayName == null ? displayName(uri) : displayName;
-		String safeName = name.replace('/', '_').replace('\\', '_').replaceAll("\\p{Cntrl}", "_");
-		if (safeName.isEmpty() || safeName.equals(".") || safeName.equals("..") || safeName.getBytes("UTF-8").length > 240) {
-			int extension = safeName.lastIndexOf('.');
-			String suffix = extension >= 0 ? safeName.substring(extension) : "";
-			safeName = "book" + (suffix.matches("\\.[a-zA-Z0-9]{1,10}") ? suffix : "");
-		}
 		String identity = DocumentsContract.isDocumentUri(context, uri)
 				? uri.getAuthority() + ":" + DocumentsContract.getDocumentId(uri) : uri.toString();
-		File directory = new File(new File(context.getFilesDir(), "opened_documents"), hash(identity));
+		File book = readingFile(identity, name);
+		File directory = book.getParentFile();
 		if (!directory.isDirectory() && !directory.mkdirs())
 			throw new IOException("Could not create the book directory");
-		File book = new File(directory, safeName);
 		File temp = File.createTempFile("book", ".tmp", directory);
 		try {
 			writeDocument(uri, temp);
@@ -149,6 +145,18 @@ public final class DocumentLibrary {
 		FileInfo item = new FileInfo(book);
 		item.filename = name;
 		return item;
+	}
+
+	/** Use the same path for history lookup and for the reader's existing private copy. */
+	private File readingFile(String identity, String name) throws IOException {
+		String safeName = name.replace('/', '_').replace('\\', '_').replaceAll("\\p{Cntrl}", "_");
+		if (safeName.isEmpty() || safeName.equals(".") || safeName.equals("..") || safeName.getBytes("UTF-8").length > 240) {
+			int extension = safeName.lastIndexOf('.');
+			String suffix = extension >= 0 ? safeName.substring(extension) : "";
+			safeName = "book" + (suffix.matches("\\.[a-zA-Z0-9]{1,10}") ? suffix : "");
+		}
+		File directory = new File(new File(context.getFilesDir(), "opened_documents"), hash(identity));
+		return new File(directory, safeName);
 	}
 
 	/** The cover extractor needs a seekable file. Do not keep a book copy just for its cover. */

@@ -93,6 +93,7 @@ public class FileInfo implements Parcelable {
 	public int blockRenderingFlags;
 	public FileInfo parent; // parent item
 	public Object tag; // some additional information
+	String documentReadingPath;
 	
 	private ArrayList<FileInfo> files;// files
 	private ArrayList<FileInfo> dirs; // directories
@@ -392,6 +393,7 @@ public class FileInfo implements Parcelable {
 		path = v.path;
 		filename = v.filename;
 		pathname = v.pathname;
+		documentReadingPath = v.documentReadingPath;
 		arcname = v.arcname;
 		format = v.format;
 		flags = v.flags;
@@ -452,6 +454,12 @@ public class FileInfo implements Parcelable {
 
 	public boolean isStorageDocument() {
 		return pathname != null && pathname.startsWith(DocumentLibrary.PATH_PREFIX);
+	}
+
+	String getReadingPath() {
+		if (isStorageDocument())
+			return documentReadingPath;
+		return isDirectory || isSpecialDir() ? null : getPathName();
 	}
 	
 	public boolean isOnlineCatalogPluginDir()
