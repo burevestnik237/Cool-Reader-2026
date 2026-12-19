@@ -1326,7 +1326,7 @@ public class FileBrowser extends LinearLayout implements FileInfoChangeListener 
 							field1.setText(onlineBookInfo + "  " + state + " " + Utils.formatFileInfo(mActivity, item, position));
 						//field2.setText(formatDate(pos!=null ? pos.getTimeStamp() : item.createTime));
 						if (field2 != null) {
-							String progress = Utils.formatLastPosition(mActivity, item, position);
+							String progress = Utils.formatLastPosition(position);
 							field2.setText(progress.isEmpty() ? percent : progress);
 						}
 						//field3.setText(pos!=null ? formatPercent(pos.getPercent()) : null);

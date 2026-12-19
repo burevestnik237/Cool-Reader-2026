@@ -180,7 +180,7 @@ public class CRRootView extends ViewGroup implements CoverpageReadyListener {
 			String state = Utils.formatReadingState(mActivity, item);
 			Bookmark position = currentBook.getLastPosition();
 			state = state + " " + Utils.formatFileInfo(mActivity, item, position) + " ";
-			state = state + " " + Utils.formatLastPosition(mActivity, item, position);
+			state = state + " " + Utils.formatLastPosition(position);
 			setBookInfoItem(mView, R.id.lbl_book_info, state);
 		} else {
 			log.w("No current book in history");

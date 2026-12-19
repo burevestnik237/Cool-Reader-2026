@@ -605,7 +605,9 @@ public class Utils {
 	}
 
 	private static long getBookUpdateTime(FileInfo item, Bookmark position) {
-		return position == null ? item.createTime : Math.max(item.createTime, position.getTimeStamp());
+		if (position != null && position.getTimeStamp() > 0)
+			return position.getTimeStamp();
+		return item.lastAccessTime > 0 ? item.lastAccessTime : item.createTime;
 	}
 
 	public static String formatFileInfo(Activity activity, FileInfo item, Bookmark position) {
@@ -613,12 +615,9 @@ public class Utils {
 				+ formatDate(activity, getBookUpdateTime(item, position));
 	}
 
-	public static String formatLastPosition(Activity activity, FileInfo item, Bookmark pos) {
+	public static String formatLastPosition(Bookmark pos) {
 		if ( pos!=null && pos.getPercent() > 0 && pos.getTimeStamp() > 0) {
-			String readingDate = formatDate(activity, pos.getTimeStamp());
-			String updateDate = formatDate(activity, getBookUpdateTime(item, pos));
-			String date = readingDate.equals(updateDate) ? "" : " " + readingDate;
-			return formatPercent(pos.getPercent()) + date + " (" + formatTimeElapsed(pos.getTimeElapsed()) + ")";
+			return formatPercent(pos.getPercent()) + " (" + formatTimeElapsed(pos.getTimeElapsed()) + ")";
 		} else {
 			return "";
 		}
